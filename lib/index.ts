@@ -412,7 +412,7 @@ export class RedisAdapter extends Adapter {
           }
           called = true;
           debug("calling acknowledgement with %j", arg);
-          this.pubClient.publish(
+          this.publish(
             this.responseChannel,
             JSON.stringify({
               type: RequestType.SERVER_SIDE_EMIT,
@@ -482,7 +482,7 @@ export class RedisAdapter extends Adapter {
       ? `${this.responseChannel}${request.uid}#`
       : this.responseChannel;
     debug("publishing response to channel %s", responseChannel);
-    this.pubClient.publish(responseChannel, response);
+    this.publish(responseChannel, response);
   }
 
   /**
@@ -609,6 +609,21 @@ export class RedisAdapter extends Adapter {
   }
 
   /**
+   * Publishes a message, without waiting for the result.
+   *
+   * The callers do not wait for the result either, so a failure (for example when the connection to Redis is lost) must be
+   * handled here, else it would end up as an unhandled rejection, which terminates the process.
+   *
+   * @private
+   */
+  private publish(channel: string, message: string | Uint8Array) {
+    // the `redis@3` client does not return a promise
+    Promise.resolve(this.pubClient.publish(channel, message)).catch((err) => {
+      debug("failed to publish to channel %s: %s", channel, err);
+    });
+  }
+
+  /**
    * Broadcasts a packet.
    *
    * @param {Object} packet - packet to emit
@@ -633,7 +648,7 @@ export class RedisAdapter extends Adapter {
         channel += opts.rooms.keys().next().value + "#";
       }
       debug("publishing message to channel %s", channel);
-      this.pubClient.publish(channel, msg);
+      this.publish(channel, msg);
     }
     super.broadcast(packet, opts);
   }
@@ -665,7 +680,7 @@ export class RedisAdapter extends Adapter {
         opts: rawOpts,
       });
 
-      this.pubClient.publish(this.requestChannel, request);
+      this.publish(this.requestChannel, request);
 
       this.ackRequests.set(requestId, {
         clientCountCallback,
@@ -722,7 +737,7 @@ export class RedisAdapter extends Adapter {
         rooms: localRooms,
       });
 
-      this.pubClient.publish(this.requestChannel, request);
+      this.publish(this.requestChannel, request);
     });
   }
 
@@ -771,7 +786,7 @@ export class RedisAdapter extends Adapter {
         sockets: localSockets,
       });
 
-      this.pubClient.publish(this.requestChannel, request);
+      this.publish(this.requestChannel, request);
     });
   }
 
@@ -790,7 +805,7 @@ export class RedisAdapter extends Adapter {
       rooms: [...rooms],
     });
 
-    this.pubClient.publish(this.requestChannel, request);
+    this.publish(this.requestChannel, request);
   }
 
   public delSockets(opts: BroadcastOptions, rooms: Room[]) {
@@ -808,7 +823,7 @@ export class RedisAdapter extends Adapter {
       rooms: [...rooms],
     });
 
-    this.pubClient.publish(this.requestChannel, request);
+    this.publish(this.requestChannel, request);
   }
 
   public disconnectSockets(opts: BroadcastOptions, close: boolean) {
@@ -826,7 +841,7 @@ export class RedisAdapter extends Adapter {
       close,
     });
 
-    this.pubClient.publish(this.requestChannel, request);
+    this.publish(this.requestChannel, request);
   }
 
   public serverSideEmit(packet: any[]): void {
@@ -845,7 +860,7 @@ export class RedisAdapter extends Adapter {
       data: packet,
     });
 
-    this.pubClient.publish(this.requestChannel, request);
+    this.publish(this.requestChannel, request);
   }
 
   private async serverSideEmitWithAck(packet: any[]) {
@@ -887,7 +902,7 @@ export class RedisAdapter extends Adapter {
       responses: [],
     });
 
-    this.pubClient.publish(this.requestChannel, request);
+    this.publish(this.requestChannel, request);
   }
 
   override serverCount(): Promise<number> {
